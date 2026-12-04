@@ -465,6 +465,64 @@ EpiDBot includes a complete toolkit for hospital waiting lists: it validates ref
 - An **optimised schedule** with a fairness audit attached — and a refusal path: if the budget or the targets force a protected group to wait disproportionately longer than under first-come-first-served, EpiDBot returns the solution marked **refused** instead of presenting it as acceptable
 - **Simulations with confidence intervals**, head-to-head discipline comparisons, and a policy report (markdown + figures) whose every number is reproducible
 
+### A worked example: an orthopaedics queue, from spreadsheet to report
+
+To ground the abstract description, here is one complete run. The scenario: a municipal health secretariat holds **1,847 pending orthopaedics referrals** across 15 procedures and 12 facilities, a 12-week planning horizon (weekly periods), and a historical waitlist log of five years. Two files are needed: a referral line-list (`referrals.parquet`, one row per pending referral) and the service-network directory (`network/` with facilities, eligibility, capacity, costs and travel times).
+
+#### Step 1 — Validate the data
+
+> Validate my waiting list at /data/mydata/referrals.parquet against the network in /data/mydata/network
+
+EpiDBot answers: **failed** — the file still contains a `patient_name` column (privacy: direct identifiers are refused) and 23 duplicate `referral_id` rows. After removing the column and re-uploading: **pass**, with 2 warnings (8 referrals dated after the cutoff; 4 procedures with no eligible facility → those referrals are dropped and reported). Nothing else runs on invalid data — validation is the mandatory first step.
+
+#### Step 2 — Measure the harm of waiting
+
+> Fit the harm-of-waiting model on my 5-year historical waitlist and apply it to the current queue
+
+EpiDBot fits a cause-specific competing-risks survival model to the 18,900-row log (events: surgery, dropout, death; concordance 0.66–0.78 per cause) and attaches to every referral its expected **harm per waiting period** and the probability of never reaching surgery. Harm becomes an input to the priority index and the optimisation.
+
+#### Step 3 — Build the priority index
+
+> Build a priority index using severity, time waited, harm of waiting and expected health gain. The committee elicited weights by pairwise comparison. Then tell me how stable the top of the list is.
+
+EpiDBot turns the committee's pairwise matrix into weights (AHP, consistency ratio 0.03 — below the 0.1 acceptance threshold), scores the queue (TOPSIS), and runs the sensitivity analysis: under 40 plausible weight perturbations the **top-100 stability is 0.87** and the mean rank movement is under 7 % — the ordering of the top of the list is robust to the committee's uncertainty. Asking "why is referral R00142 ranked 17th?" returns the exact Shapley contributions per criterion (severity +0.21, time waited +0.15, harm +0.09, …) and a counterfactual ("with 5 extra weekly slots at Hospital B, this referral would be scheduled 4 weeks earlier").
+
+#### Step 4 — Optimise the schedule
+
+> Allocate the next 12 weeks of slots for these referrals, respecting equity between municipalities and a maximum mean wait ratio of 1.25 across protected groups
+
+EpiDBot solves the slot-allocation MILP (grouped formulation; optimality gap 0.2 %) and returns, per priority class:
+
+| Class | Mean wait (days) | p90 (days) | Target attainment | FCFS mean (days) |
+|---|---|---|---|---|
+| 1 (most urgent) | 6.2 | 14 | 96 % | 31.4 |
+| 2 | 18.9 | 35 | 81 % | 29.8 |
+| 3 | 33.5 | 49 | 58 % | 27.1 |
+| 4–5 (lowest) | 41.0 | 58 | 31 % | 25.6 |
+
+The fairness audit is attached automatically: largest protected-group wait ratio **1.18** (tolerance 1.25) — **audit pass**. Note the honest trade-off: classes 4–5 wait *longer* than under first-come-first-served; that is what prioritisation does, and the report discloses it.
+
+!!! warning "When the optimiser refuses"
+    Repeating the run with a budget cap of R$ 250,000 forces deferrals that fall disproportionately on one race/colour group. EpiDBot returns the solution **refused** with the audit attached — "this configuration worsens the wait of protected group(s) … relative to the first-come-first-served reference". The remedy is a budget review, not a relaxed tolerance: without the cap, the same equity constraints are satisfiable and the audit passes.
+
+#### Step 5 — Simulate and compare
+
+> Simulate this queue under first-come-first-served, static priority and hybrid, and compare them
+
+EpiDBot simulates each discipline on identical seeded demand (with stochastic arrivals, no-shows and outages) and returns one comparison table: the hybrid discipline cuts the class-1 mean wait from 31 to 9 days and raises target attainment from 52 % to 84 %, with the lowest class starving in less than 1 % of months — acceptance checks pass. It also reports the load regime (demand vs capacity including backlog): in this scenario the queue is *under-loaded* — prioritisation alone can deliver most of the improvement; under sustained overload no discipline creates capacity, and the right tool is `capacity_requirement`, which computes the extra slots per week needed to meet the targets.
+
+#### Step 6 — Learn from history
+
+> Backtest the proposed policy against the last 12 months of the waiting list
+
+The backtest replays the logged policy and estimates the counterfactual with doubly-robust estimators: projected class-1 mean wait **12.4 days (95 % CI 9.8–15.1)** against 28.7 days actually logged. Review the interval, not the point estimate — where the log lacks assignment propensities, EpiDBot falls back to a simulation counterfactual and lists its assumptions explicitly.
+
+#### Step 7 — Explore the trade-offs and write the report
+
+> Show me the Pareto front between mean wait, total cost and equity gap for the priority weights. Then build the policy report for the secretariat.
+
+The NSGA-II search returns a non-dominated set of weight vectors with the knee candidates re-evaluated by the exact solver; picking a point by explicit preference (e.g. "total cost ≤ R$ 320k, rank by mean wait") yields weights that feed straight into the allocation. The **policy report** then assembles the whole story — current regime, comparison table, recommended discipline, expected gains, equity audit, sensitivity envelope (demand shock, capacity loss), implementation risks — as markdown with figures. Every number in it is reproducible from (inputs, configuration, seed), and the run manifest with input hashes and weight-set id is attached.
+
 ### Governance first
 
 A prioritisation policy is a clinical and ethical decision, not just an algorithm. Before going live: have the priority criteria and weights approved by a committee that includes clinicians and patient representatives, monitor for priority-class inflation, keep the appeal route open, and pilot in shadow mode first. Every EpiDBot run records its inputs, configuration, seed and solver status, so any decision can be reproduced and audited.

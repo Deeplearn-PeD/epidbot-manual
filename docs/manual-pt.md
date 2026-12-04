@@ -465,6 +465,64 @@ O EpiDBot inclui um conjunto completo de ferramentas para filas de espera hospit
 - Um **agendamento otimizado** com auditoria de equidade anexada — e um caminho de recusa: se o orçamento ou as metas foreçarem um grupo protegido a esperar desproporcionalmente mais do que sob a ordem de chegada, o EpiDBot devolve a solução marcada como **recusada** em vez de apresentá-la como aceitável
 - **Simulações com intervalos de confiança**, comparações diretas entre disciplinas e um relatório de política (markdown + figuras) cujos números são todos reproduzíveis
 
+### Um exemplo completo: uma fila de ortopedia, da planilha ao relatório
+
+Para deixar a descrição concreta, eis uma execução completa. O cenário: uma secretaria municipal de saúde tem **1.847 encaminhamentos de ortopedia pendentes**, distribuídos por 15 procedimentos e 12 estabelecimentos, com horizonte de planejamento de 12 semanas (períodos semanais) e um histórico de lista de espera de cinco anos. São necessários dois arquivos: a lista de encaminhamentos (`referrals.parquet`, uma linha por encaminhamento pendente) e o diretório da rede de serviços (`network/` com estabelecimentos, elegibilidade, capacidade, custos e tempos de deslocamento).
+
+#### Etapa 1 — Valide os dados
+
+> Valide minha lista de espera em /data/mydata/referrals.parquet contra a rede em /data/mydata/network
+
+O EpiDBot responde: **falhou** — o arquivo ainda contém uma coluna `patient_name` (privacidade: identificadores diretos são recusados) e 23 linhas duplicadas de `referral_id`. Depois de remover a coluna e reenviar: **aprovado**, com 2 avisos (8 encaminhamentos com data posterior ao corte; 4 procedimentos sem estabelecimento elegível → esses encaminhamentos são descartados e reportados). Nada mais roda sobre dados inválidos — a validação é a primeira etapa obrigatória.
+
+#### Etapa 2 — Meça o dano de esperar
+
+> Ajuste o modelo de dano da espera no meu histórico de 5 anos e aplique na fila atual
+
+O EpiDBot ajusta um modelo de sobrevivência com riscos em competição ao histórico de 18.900 linhas (eventos: cirurgia, abandono, óbito; concordância de 0,66–0,78 por causa) e anexa a cada encaminhamento o **dano esperado por período de espera** e a probabilidade de nunca chegar à cirurgia. O dano passa a alimentar o índice de prioridade e a otimização.
+
+#### Etapa 3 — Construa o índice de prioridade
+
+> Construa um índice de prioridade usando gravidade, tempo de espera, dano e ganho de saúde esperado. O comitê elicitou os pesos por comparação par a par. Depois me diga quão estável está o topo da lista.
+
+O EpiDBot transforma a matriz de comparações do comitê em pesos (AHP, razão de consistência 0,03 — abaixo do limiar de aceitação de 0,1), pontua a fila (TOPSIS) e executa a análise de sensibilidade: sob 40 perturbações plausíveis dos pesos, a **estabilidade do top-100 é de 0,87** e o movimento médio de posição fica abaixo de 7 % — a ordem do topo é robusta à incerteza do comitê. Ao perguntar "por que o encaminhamento R00142 está em 17º?", a resposta traz as contribuições exatas de Shapley por critério (gravidade +0,21, tempo de espera +0,15, dano +0,09, …) e um contraponto ("com 5 vagas semanais extras no Hospital B, este encaminhamento seria agendado 4 semanas mais cedo").
+
+#### Etapa 4 — Otimize o agendamento
+
+> Aloque as próximas 12 semanas de vagas para esses encaminhamentos, respeitando a equidade entre municípios e uma razão máxima de espera média de 1,25 entre grupos protegidos
+
+O EpiDBot resolve a otimização MILP de vagas (formulação agrupada; gap de otimalidade 0,2 %) e devolve, por classe de prioridade:
+
+| Classe | Espera média (dias) | p90 (dias) | Atingimento da meta | Média FCFS (dias) |
+|---|---|---|---|---|
+| 1 (mais urgente) | 6,2 | 14 | 96 % | 31,4 |
+| 2 | 18,9 | 35 | 81 % | 29,8 |
+| 3 | 33,5 | 49 | 58 % | 27,1 |
+| 4–5 (menos urgente) | 41,0 | 58 | 31 % | 25,6 |
+
+A auditoria de equidade vem anexada automaticamente: a maior razão de espera entre grupos protegidos é **1,18** (tolerância 1,25) — **auditoria aprovada**. Note o trade-off declarado: as classes 4–5 esperam *mais* do que sob a ordem de chegada; isso é o que a priorização faz, e o relatório declara abertamente.
+
+!!! warning "Quando o otimizador recusa"
+    Repetindo a execução com um teto orçamentário de R$ 250 mil, os adiamentos forçados recaem desproporcionalmente sobre um grupo de cor/raça. O EpiDBot devolve a solução como **recusada**, com a auditoria anexada — "esta configuração piora a espera de grupo(s) protegido(s) … em relação à referência de ordem de chegada". A resposta é rever o orçamento, não relaxar a tolerância: sem o teto, as mesmas restrições de equidade são atendíveis e a auditoria passa.
+
+#### Etapa 5 — Simule e compare
+
+> Simule esta fila com ordem de chegada, prioridade estática e híbrida, e compare
+
+O EpiDBot simula cada disciplina sobre demanda idêntica e semeada (com chegadas estocásticas, faltas e interrupções) e devolve uma tabela comparativa: a disciplina híbrida reduz a espera média da classe 1 de 31 para 9 dias e eleva o atingimento da meta de 52 % para 84 %, com a classe mais baixa em situação de starving em menos de 1 % dos meses — as checagens de aceitação passam. Ele também reporta o regime de carga (demanda vs capacidade, incluindo o backlog): neste cenário a fila está *subcarregada* — a priorização sozinha entrega a maior parte da melhoria; sob sobrecarga sustentada nenhuma disciplina cria capacidade, e a ferramenta certa é `capacity_requirement`, que calcula as vagas semanais adicionais necessárias para cumprir as metas.
+
+#### Etapa 6 — Aprenda do histórico
+
+> Teste a política proposta contra os últimos 12 meses da lista de espera
+
+O backtest reproduz a política registrada no log e estima o contraponto com estimadores doubly-robust: espera média projetada da classe 1 de **12,4 dias (IC 95 %: 9,8–15,1)** contra 28,7 dias de fato registrados. Avalie o intervalo, não a estimativa pontual — quando o log não traz propensões de alocação, o EpiDBot recorre a um contraponto de simulação e lista as premissas explicitamente.
+
+#### Etapa 7 — Explore os trade-offs e escreva o relatório
+
+> Mostre-me a frente de Pareto entre espera média, custo total e gap de equidade para os pesos de prioridade. Depois construa o relatório de política para a secretaria.
+
+A busca NSGA-II devolve um conjunto não dominado de vetores de pesos com os pontos de joelho reavaliados pelo solver exato; escolher um ponto por preferência explícita (ex.: "custo total ≤ R$ 320 mil, ordenar por espera média") gera pesos que entram direto na alocação. O **relatório de política** então monta a história completa — regime atual, tabela comparativa, disciplina recomendada, ganhos esperados, auditoria de equidade, envelope de sensibilidade (choque de demanda, perda de capacidade), riscos de implantação — em markdown com figuras. Cada número é reproduzível a partir de (dados, configuração, semente), e o manifesto da execução com hashes das entradas e id do conjunto de pesos vem anexo.
+
 ### Governança primeiro
 
 Uma política de priorização é uma decisão clínica e ética, não apenas um algoritmo. Antes de entrar em produção: aprovem os critérios e pesos em comitê que inclua clínicos e representantes de pacientes, monitorem a inflação da classe de prioridade, mantenham o canal de recurso aberto e façam um piloto em modo sombra. Cada execução do EpiDBot registra entradas, configuração, semente e status do solver — qualquer decisão pode ser reproduzida e auditada.
