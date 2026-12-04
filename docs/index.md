@@ -17,23 +17,24 @@ Version 2.9.0 | Kwar-AI
 5. [Data Sources](#data-sources)
 6. [My Data](#my-data)
 7. [Analyzing Data](#analyzing-data)
-8. [In-Browser Code Editor (IDE)](#in-browser-code-editor-ide)
-9. [Visualizations & Plots](#visualizations--plots)
-10. [My Plots](#my-plots)
-11. [Projects](#projects)
-12. [Blipper — The Data Storytelling Feed](#blipper)
-13. [Malaria Atlas](#malaria-atlas)
-14. [EpiDBot QGIS Plugin](#epidbot-qgis-plugin)
-15. [Reports](#reports)
-16. [Sessions](#sessions)
-17. [Search](#search)
-18. [Knowledge Base](#knowledge-base)
-19. [Settings](#settings)
-20. [Subscription Plans & Feature Gating](#subscription-plans--feature-gating)
-21. [Tips & Best Practices](#tips--best-practices)
-22. [Supported Languages](#supported-languages)
-23. [Troubleshooting](#troubleshooting)
-24. [Glossary](#glossary)
+8. [Care-Queue Prioritisation](#care-queue-prioritisation)
+9. [In-Browser Code Editor (IDE)](#in-browser-code-editor-ide)
+10. [Visualizations & Plots](#visualizations--plots)
+11. [My Plots](#my-plots)
+12. [Projects](#projects)
+13. [Blipper — The Data Storytelling Feed](#blipper)
+14. [Malaria Atlas](#malaria-atlas)
+15. [EpiDBot QGIS Plugin](#epidbot-qgis-plugin)
+16. [Reports](#reports)
+17. [Sessions](#sessions)
+18. [Search](#search)
+19. [Knowledge Base](#knowledge-base)
+20. [Settings](#settings)
+21. [Subscription Plans & Feature Gating](#subscription-plans--feature-gating)
+22. [Tips & Best Practices](#tips--best-practices)
+23. [Supported Languages](#supported-languages)
+24. [Troubleshooting](#troubleshooting)
+25. [Glossary](#glossary)
 
 ---
 
@@ -435,6 +436,40 @@ Exported files are downloaded directly to your computer.
 ![Analysis Results](screenshots/analysis-results.png)
 
 ---
+
+## Care-Queue Prioritisation
+
+!!! note "Plan requirement"
+    Care-queue prioritisation requires the **Pro** plan or higher. See [Subscription Plans & Feature Gating](#subscription-plans--feature-gating).
+
+EpiDBot includes a complete toolkit for hospital waiting lists: it validates referral data, measures the harm of waiting, builds a multi-criteria priority score, optimises the schedule under equity constraints, simulates queue disciplines, backtests against your own history and writes a reproducible policy report — all through natural language.
+
+### What you can ask
+
+| Goal | Example Query |
+|---|---|
+| Validate the data | "Validate my waiting list at /data/mydata/referrals.parquet against the network in /data/mydata/network" |
+| Measure the harm of waiting | "Estimate how much harm each pending referral suffers per month of waiting, using my historical waitlist" |
+| Build a priority score | "Build a priority index for this queue using severity, waiting time and expected health gain, and tell me how stable the top of the list is" |
+| Optimise the schedule | "Allocate the next 12 weeks of slots for these referrals, respecting equity between municipalities" |
+| Check fairness | "Audit this allocation for equity across age bands and race/colour" |
+| Try scenarios | "Simulate this queue under first-come-first-served vs a hybrid priority discipline and compare" |
+| Learn from history | "Backtest the proposed priority policy against last year's waiting list" |
+| Brief management | "Build a policy report for the health secretariat based on this queue" |
+| Explore the trade-offs | "Show me the Pareto front between waiting time, cost and equity for the priority weights" |
+
+### What comes back
+
+- A **validated, LGPD-safe dataset** — direct identifiers (names, birth dates, CPF/CNS) are refused; only pseudonymous ids are accepted
+- A **priority index** with sensitivity analysis and per-referral explanations (why is this patient ranked here?)
+- An **optimised schedule** with a fairness audit attached — and a refusal path: if the budget or the targets force a protected group to wait disproportionately longer than under first-come-first-served, EpiDBot returns the solution marked **refused** instead of presenting it as acceptable
+- **Simulations with confidence intervals**, head-to-head discipline comparisons, and a policy report (markdown + figures) whose every number is reproducible
+
+### Governance first
+
+A prioritisation policy is a clinical and ethical decision, not just an algorithm. Before going live: have the priority criteria and weights approved by a committee that includes clinicians and patient representatives, monitor for priority-class inflation, keep the appeal route open, and pilot in shadow mode first. Every EpiDBot run records its inputs, configuration, seed and solver status, so any decision can be reproduced and audited.
+
+Full tool-by-tool documentation: [Care-Queue Prioritisation Tools](https://deeplearn.ltd/epidbot-docs/tools/care-queue-tools/).
 
 ## In-Browser Code Editor (IDE)
 

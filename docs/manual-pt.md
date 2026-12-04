@@ -17,23 +17,24 @@ Versão 2.9.0 | Kwar-AI
 5. [Fontes de Dados](#fontes-de-dados)
 6. [Meus Dados](#meus-dados)
 7. [Analisando Dados](#analisando-dados)
-8. [Editor de Código no Navegador (IDE)](#editor-de-código-no-navegador-ide)
-9. [Visualizações e Gráficos](#visualizações-e-gráficos)
-10. [Meus Gráficos](#meus-gráficos)
-11. [Projetos](#projetos)
-12. [Blipper — O Feed de Compartilhamento de Dados](#blipper)
-13. [Malaria Atlas](#malaria-atlas)
-14. [Plugin QGIS do EpiDBot](#plugin-qgis-do-epidbot)
-15. [Relatórios](#relatórios)
-16. [Sessões](#sessões)
-17. [Busca](#busca)
-18. [Base de Conhecimento](#base-de-conhecimento)
-19. [Configurações](#configurações)
-20. [Planos de Assinatura e Recursos por Plano](#planos-de-assinatura-e-recursos-por-plano)
-21. [Dicas e Boas Práticas](#dicas-e-boas-práticas)
-22. [Idiomas Suportados](#idiomas-suportados)
-23. [Resolução de Problemas](#resolução-de-problemas)
-24. [Glossário](#glossário)
+8. [Priorização de Filas de Atendimento](#priorizacao-de-filas-de-atendimento)
+9. [Editor de Código no Navegador (IDE)](#editor-de-código-no-navegador-ide)
+10. [Visualizações e Gráficos](#visualizações-e-gráficos)
+11. [Meus Gráficos](#meus-gráficos)
+12. [Projetos](#projetos)
+13. [Blipper — O Feed de Compartilhamento de Dados](#blipper)
+14. [Malaria Atlas](#malaria-atlas)
+15. [Plugin QGIS do EpiDBot](#plugin-qgis-do-epidbot)
+16. [Relatórios](#relatórios)
+17. [Sessões](#sessões)
+18. [Busca](#busca)
+19. [Base de Conhecimento](#base-de-conhecimento)
+20. [Configurações](#configurações)
+21. [Planos de Assinatura e Recursos por Plano](#planos-de-assinatura-e-recursos-por-plano)
+22. [Dicas e Boas Práticas](#dicas-e-boas-práticas)
+23. [Idiomas Suportados](#idiomas-suportados)
+24. [Resolução de Problemas](#resolução-de-problemas)
+25. [Glossário](#glossário)
 
 ---
 
@@ -435,6 +436,40 @@ Exported files are downloaded directly to your computer.
 ![Analysis Results](screenshots/analysis-results.png)
 
 ---
+
+## Priorização de Filas de Atendimento
+
+!!! note "Requisito de plano"
+    A priorização de filas de atendimento requer o plano **Pro** ou superior. Veja [Planos de Assinatura e Recursos por Plano](#planos-de-assinatura-e-recursos-por-plano).
+
+O EpiDBot inclui um conjunto completo de ferramentas para filas de espera hospitalares: valida os dados de encaminhamentos, mede o prejuízo de esperar, constrói uma pontuação de prioridade multicritério, otimiza o agendamento sob restrições de equidade, simula disciplinas de fila, testa contra o seu próprio histórico e escreve um relatório de política reproduzível — tudo em linguagem natural.
+
+### O que você pode pedir
+
+| Objetivo | Exemplo de pedido |
+|---|---|
+| Validar os dados | "Valide minha lista de espera em /data/mydata/referrals.parquet contra a rede em /data/mydata/network" |
+| Medir o prejuízo de esperar | "Estime quanto cada encaminhamento pendente perde por mês de espera, usando meu histórico de fila" |
+| Construir uma pontuação de prioridade | "Construa um índice de prioridade para esta fila usando gravidade, tempo de espera e ganho de saúde esperado, e diga quão estável está o topo da lista" |
+| Otimizar o agendamento | "Aloque as próximas 12 semanas de vagas para esses encaminhamentos, respeitando a equidade entre municípios" |
+| Verificar a equidade | "Faça uma auditoria de equidade desta alocação por faixa de idade e cor/raça" |
+| Testar cenários | "Simule esta fila com ordem de chegada versus uma disciplina híbrida de prioridade e compare" |
+| Aprender do histórico | "Teste a política de prioridade proposta contra a lista de espera do ano passado" |
+| Briefing para a gestão | "Construa um relatório de política para a secretaria de saúde com base nesta fila" |
+| Explorar os trade-offs | "Mostre-me a frente de Pareto entre tempo de espera, custo e equidade para os pesos de prioridade" |
+
+### O que volta como resposta
+
+- Um **conjunto de dados validado e compatível com a LGPD** — identificadores diretos (nomes, datas de nascimento, CPF/CNS) são recusados; apenas ids pseudonimizados são aceitos
+- Um **índice de prioridade** com análise de sensibilidade e explicações por encaminhamento (por que este paciente está nesta posição?)
+- Um **agendamento otimizado** com auditoria de equidade anexada — e um caminho de recusa: se o orçamento ou as metas foreçarem um grupo protegido a esperar desproporcionalmente mais do que sob a ordem de chegada, o EpiDBot devolve a solução marcada como **recusada** em vez de apresentá-la como aceitável
+- **Simulações com intervalos de confiança**, comparações diretas entre disciplinas e um relatório de política (markdown + figuras) cujos números são todos reproduzíveis
+
+### Governança primeiro
+
+Uma política de priorização é uma decisão clínica e ética, não apenas um algoritmo. Antes de entrar em produção: aprovem os critérios e pesos em comitê que inclua clínicos e representantes de pacientes, monitorem a inflação da classe de prioridade, mantenham o canal de recurso aberto e façam um piloto em modo sombra. Cada execução do EpiDBot registra entradas, configuração, semente e status do solver — qualquer decisão pode ser reproduzida e auditada.
+
+Documentação completa, ferramenta por ferramenta: [Ferramentas de Priorização de Filas de Atendimento](https://deeplearn.ltd/epidbot-docs/pt/tools/care-queue-tools/).
 
 ## Editor de Código no Navegador (IDE)
 
